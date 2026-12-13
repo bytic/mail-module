@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nip\MailModule\Models\EmailLinks;
 
 use Nip\Database\Query\Insert;
+use Nip\MailModule\Utility\EmailLinkHash;
 use Nip\Records\Traits\AbstractTrait\RecordTrait as AbstractRecordTrait;
 
 /**
@@ -37,7 +38,11 @@ trait EmailLinkTrait
         $query = $this->getManager()->newQuery('insert');
         $query->setCols($cols);
 
-        $notification['hash'] = sha1($notification['id_email'] . $notification['email'] . $notification['url']);
+        $notification['hash'] = EmailLinkHash::generate(
+            $notification['id_email'],
+            $notification['email'],
+            $notification['url']
+        );
         $values = [
             'hash' => $notification['hash'],
             'id_email' => $notification['id_email'],
