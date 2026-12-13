@@ -11,3 +11,35 @@ ByTIC Mail component
 [![Quality Score](https://img.shields.io/scrutinizer/g/bytic/mail-module.svg?style=flat-square)](https://scrutinizer-ci.com/g/bytic/mail-module)
 [![StyleCI](https://styleci.io/repos/161640862/shield?branch=master)](https://styleci.io/repos/161640862)
 [![Total Downloads](https://img.shields.io/packagist/dt/bytic/mail-module.svg?style=flat-square)](https://packagist.org/packages/bytic/mail-module)
+
+## Email event notifications
+
+Add `Nip\MailModule\Controllers\Traits\EmailNotificationTrait` to an API
+controller and route an HTTP POST to its `emailNotification` action. Select the
+adapter with `?mailer=sendgrid` or `?mailer=ses`. The controller must provide
+`sendCode($status, $message)` and implement
+`protected function authenticateEmailNotification(string $mailer, string $body): bool`.
+The method must verify the provider's signature over the **unmodified** body
+and return false for untrusted requests. For SNS, also enforce the expected
+topic ARN and use a verifier that validates SNS signing certificate URLs.
+The trait deliberately does not accept unauthenticated notifications.
+
+Configure SendGrid Event Webhook to include the `id_email` custom argument.
+Configure SES event publishing to SNS, with an `id_email` message tag containing
+the email record ID and, optionally, a `category` tag. The sending transport
+must actually add these SES tags: the module's existing custom arguments are
+handled by the SendGrid transport but are not automatically converted to SES
+tags. Enable the desired SES configuration set and event types. SNS subscription
+confirmation must be verified and completed separately; this action accepts
+SNS `Notification` envelopes only.
+
+Apply the module migrations before enabling click events. Events for missing
+or unknown email IDs are ignored, as in the original SendGrid handler. Other
+events are stored as activities; clicks increment the link's count. SES
+recipient-specific bounce, complaint, and delivery events use the affected
+recipients. Clicks with multiple possible recipients are rejected rather than
+attributed incorrectly. Timestamps are stored in UTC.
+
+Webhook processing is not idempotent: a provider retry, including after a
+partial batch failure, can create duplicate activities or increment clicks
+again. Existing link rows without a hash are not merged into new counts.
