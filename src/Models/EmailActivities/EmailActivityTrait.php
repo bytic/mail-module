@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nip\MailModule\Models\EmailActivities;
 
+use Nip\MailModule\Notifications\Notification;
 use Nip\Records\Traits\AbstractTrait\RecordTrait as AbstractRecordTrait;
 
 /**
@@ -38,6 +39,17 @@ trait EmailActivityTrait
             $extraValues[$type] = $value;
         }
         $this->values = $extraValues;
+    }
+
+    public function initFromNotification(Notification $notification): void
+    {
+        $this->id_email = $notification->emailId;
+        $this->smtp_id = $notification->smtpId;
+        $this->category = $notification->category;
+        $this->email = $notification->email;
+        $this->event = $notification->event;
+        $this->timestamp = $notification->timestamp;
+        $this->values = $notification->values;
     }
 
     /**

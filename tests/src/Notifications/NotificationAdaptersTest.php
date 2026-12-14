@@ -7,10 +7,33 @@ namespace Nip\MailModule\Tests\Notifications;
 use InvalidArgumentException;
 use Nip\MailModule\Notifications\Adapters\SendGridAdapter;
 use Nip\MailModule\Notifications\Adapters\SesAdapter;
+use Nip\MailModule\Notifications\Notification;
 use PHPUnit\Framework\TestCase;
 
 class NotificationAdaptersTest extends TestCase
 {
+    public function testProvidersProduceEquivalentGenericNotifications(): void
+    {
+        $sendgrid = (new SendGridAdapter())->parse(json_encode([[
+            'id_email' => 7,
+            'email' => 'a@example.com',
+            'event' => 'delivered',
+            'timestamp' => 1704164645,
+            'smtp-id' => 'ses-1',
+            'category' => 'news',
+        ]]))[0];
+        $ses = (new SesAdapter())->parse($this->envelope($this->sesMessage('Delivery', [
+            'timestamp' => '2024-01-02T03:04:05Z',
+            'recipients' => ['a@example.com'],
+        ])))[0];
+
+        self::assertInstanceOf(Notification::class, $sendgrid);
+        self::assertInstanceOf(Notification::class, $ses);
+        foreach (['emailId', 'email', 'event', 'timestamp', 'smtpId', 'category', 'url', 'ip', 'userAgent'] as $field) {
+            self::assertSame($sendgrid->{$field}, $ses->{$field}, $field);
+        }
+    }
+
     public function testSendGridBatchAndClick(): void
     {
         $events = (new SendGridAdapter())->parse(json_encode([
@@ -20,11 +43,14 @@ class NotificationAdaptersTest extends TestCase
         ]));
 
         self::assertCount(2, $events);
-        self::assertSame('2023-11-14 22:13:20', $events[0]['timestamp']);
-        self::assertSame('news', $events[0]['category']);
-        self::assertSame('click', $events[1]['event']);
-        self::assertSame('https://example.com/', $events[1]['url']);
-        self::assertSame('smtp-1', $events[1]['smtp_id']);
+        self::assertInstanceOf(Notification::class, $events[0]);
+        self::assertInstanceOf(Notification::class, $events[1]);
+        self::assertSame('2023-11-14 22:13:20', $events[0]->timestamp);
+        self::assertSame('news', $events[0]->category);
+        self::assertSame('click', $events[1]->event);
+        self::assertSame('https://example.com/', $events[1]->url);
+        self::assertSame('smtp-1', $events[1]->smtpId);
+        self::assertSame('7', $events[1]->emailId);
     }
 
     public function testSesDeliveryExpandsRecipients(): void
@@ -36,10 +62,14 @@ class NotificationAdaptersTest extends TestCase
         $events = (new SesAdapter())->parse($this->envelope($message));
 
         self::assertCount(2, $events);
-        self::assertSame('delivered', $events[0]['event']);
-        self::assertSame('2024-01-02 03:04:05', $events[0]['timestamp']);
-        self::assertSame('7', $events[0]['id_email']);
-        self::assertSame('b@example.com', $events[1]['email']);
+        self::assertInstanceOf(Notification::class, $events[0]);
+        self::assertInstanceOf(Notification::class, $events[1]);
+        self::assertNotSame($events[0], $events[1]);
+        self::assertSame('delivered', $events[0]->event);
+        self::assertSame('2024-01-02 03:04:05', $events[0]->timestamp);
+        self::assertSame('7', $events[0]->emailId);
+        self::assertSame('b@example.com', $events[1]->email);
+        self::assertSame($message, $events[0]->values);
     }
 
     public function testSesBounceUsesAffectedRecipients(): void
@@ -51,8 +81,8 @@ class NotificationAdaptersTest extends TestCase
         $events = (new SesAdapter())->parse($this->envelope($message));
 
         self::assertCount(1, $events);
-        self::assertSame('b@example.com', $events[0]['email']);
-        self::assertSame('2024-01-02 03:04:05', $events[0]['timestamp']);
+        self::assertSame('b@example.com', $events[0]->email);
+        self::assertSame('2024-01-02 03:04:05', $events[0]->timestamp);
     }
 
     public function testSesClick(): void
@@ -65,9 +95,9 @@ class NotificationAdaptersTest extends TestCase
         ]);
         $events = (new SesAdapter())->parse($this->envelope($message));
 
-        self::assertSame('click', $events[0]['event']);
-        self::assertSame('https://example.com/', $events[0]['url']);
-        self::assertSame('client', $events[0]['useragent']);
+        self::assertSame('click', $events[0]->event);
+        self::assertSame('https://example.com/', $events[0]->url);
+        self::assertSame('client', $events[0]->userAgent);
     }
 
     public function testSesRejectsAmbiguousClickRecipients(): void

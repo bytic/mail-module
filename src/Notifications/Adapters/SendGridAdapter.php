@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nip\MailModule\Notifications\Adapters;
 
 use InvalidArgumentException;
+use Nip\MailModule\Notifications\Notification;
 
 class SendGridAdapter implements NotificationAdapter
 {
@@ -42,24 +43,27 @@ class SendGridAdapter implements NotificationAdapter
             } elseif ($category !== null && !is_string($category)) {
                 throw new InvalidArgumentException('Invalid SendGrid category.');
             }
-            $event = [
-                'id_email' => $notification['id_email'],
-                'email' => $notification['email'],
-                'event' => $notification['event'],
-                'timestamp' => gmdate('Y-m-d H:i:s', (int) $notification['timestamp']),
-                'smtp_id' => $notification['smtp-id'] ?? null,
-                'category' => $category,
-                'values' => $notification,
-            ];
-            if ($event['event'] === 'click') {
+            foreach (['smtp-id', 'ip', 'useragent'] as $field) {
+                if (isset($notification[$field]) && !is_string($notification[$field])) {
+                    throw new InvalidArgumentException('Invalid SendGrid ' . $field . '.');
+                }
+            }
+            $event = new Notification(
+                (string) $notification['id_email'],
+                $notification['email'],
+                $notification['event'],
+                gmdate('Y-m-d H:i:s', (int) $notification['timestamp']),
+                $notification['smtp-id'] ?? null,
+                $category,
+                $notification
+            );
+            if ($event->event === 'click') {
                 if (empty($notification['url']) || !is_string($notification['url'])) {
                     throw new InvalidArgumentException('SendGrid click requires a URL.');
                 }
-                $event += [
-                    'url' => $notification['url'],
-                    'ip' => $notification['ip'] ?? null,
-                    'useragent' => $notification['useragent'] ?? null,
-                ];
+                $event->url = $notification['url'];
+                $event->ip = $notification['ip'] ?? null;
+                $event->userAgent = $notification['useragent'] ?? null;
             }
             $events[] = $event;
         }

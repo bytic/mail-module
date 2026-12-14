@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
 use InvalidArgumentException;
+use Nip\MailModule\Notifications\Notification;
 
 class SesAdapter implements NotificationAdapter
 {
@@ -69,26 +70,33 @@ class SesAdapter implements NotificationAdapter
         if ($type === 'click' && (empty($details['link']) || !is_string($details['link']))) {
             throw new InvalidArgumentException('SES click requires a URL.');
         }
+        $category = $mail['tags']['category'][0] ?? null;
+        if ($category !== null && !is_string($category)) {
+            throw new InvalidArgumentException('Invalid SES category.');
+        }
+        foreach (['messageId' => $mail, 'ipAddress' => $details, 'userAgent' => $details] as $field => $data) {
+            if (isset($data[$field]) && !is_string($data[$field])) {
+                throw new InvalidArgumentException('Invalid SES ' . $field . '.');
+            }
+        }
         $events = [];
         foreach ($recipients as $recipient) {
             if (!is_string($recipient) || $recipient === '') {
                 throw new InvalidArgumentException('Invalid SES recipient.');
             }
-            $normalized = [
-                'id_email' => $id,
-                'email' => $recipient,
-                'event' => $event,
-                'timestamp' => $timestamp,
-                'smtp_id' => $mail['messageId'] ?? null,
-                'category' => $mail['tags']['category'][0] ?? null,
-                'values' => $message,
-            ];
+            $normalized = new Notification(
+                (string) $id,
+                $recipient,
+                $event,
+                $timestamp,
+                $mail['messageId'] ?? null,
+                $category,
+                $message
+            );
             if ($type === 'click') {
-                $normalized += [
-                    'url' => $details['link'],
-                    'ip' => $details['ipAddress'] ?? null,
-                    'useragent' => $details['userAgent'] ?? null,
-                ];
+                $normalized->url = $details['link'];
+                $normalized->ip = $details['ipAddress'] ?? null;
+                $normalized->userAgent = $details['userAgent'] ?? null;
             }
             $events[] = $normalized;
         }

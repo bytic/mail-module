@@ -11,17 +11,18 @@ use RuntimeException;
 class NotificationProcessor
 {
     /**
+     * @param list<Notification> $events
      * @return array{links: int, activities: int}
      */
     public function process(array $events): array
     {
         $counts = ['links' => 0, 'activities' => 0];
         foreach ($events as $event) {
-            $email = MailModuleModels::emails()->findOne($event['id_email']);
+            $email = MailModuleModels::emails()->findOne($event->emailId);
             if (!$email) {
                 continue;
             }
-            if ($event['event'] === 'click') {
+            if ($event->event === 'click') {
                 $query = MailModuleModels::links()->getNew()->incrementQueryFromNotification($event);
                 $result = $query->execute();
                 if ($result === false || ($result instanceof Result && !$result->isValid())) {
@@ -31,10 +32,7 @@ class NotificationProcessor
                 continue;
             }
             $activity = MailModuleModels::activities()->getNew();
-            $activity->id_email = $email->id;
-            foreach (['smtp_id', 'category', 'email', 'event', 'timestamp', 'values'] as $field) {
-                $activity->{$field} = $event[$field];
-            }
+            $activity->initFromNotification($event);
             if ($activity->insert() === false) {
                 throw new RuntimeException('Unable to save email activity.');
             }

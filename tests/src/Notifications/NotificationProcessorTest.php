@@ -12,6 +12,7 @@ use Nip\MailModule\Models\EmailActivities\EmailActivity;
 use Nip\MailModule\Models\EmailLinks\EmailLink;
 use Nip\MailModule\Models\EmailLinks\EmailLinks;
 use Nip\MailModule\Models\Emails\Emails;
+use Nip\MailModule\Notifications\Notification;
 use Nip\MailModule\Notifications\NotificationProcessor;
 use Nip\MailModule\Tests\AbstractTest;
 use Nip\MailModule\Utility\MailModuleModels;
@@ -67,16 +68,18 @@ class NotificationProcessorTest extends AbstractTest
         $links->shouldReceive('getNew')->once()->andReturn($link);
 
         $this->setModels($emails, $activities, $links);
-        $event = [
-            'id_email' => '7', 'email' => 'a@example.com', 'event' => 'delivered',
-            'timestamp' => '2024-01-02 03:04:05', 'smtp_id' => 'smtp-1',
-            'category' => 'news', 'values' => ['extra' => 'value'],
-        ];
-        $click = array_merge($event, ['event' => 'click', 'url' => 'https://example.com/']);
-        $unknown = array_merge($event, ['id_email' => '8']);
+        $event = new Notification(
+            '7', 'a@example.com', 'delivered', '2024-01-02 03:04:05',
+            'smtp-1', 'news', ['extra' => 'value']
+        );
+        $click = clone $event;
+        $click->event = 'click';
+        $click->url = 'https://example.com/';
+        $unknown = clone $event;
+        $unknown->emailId = '8';
 
         self::assertSame(['links' => 1, 'activities' => 1], (new NotificationProcessor())->process([$event, $click, $unknown]));
-        self::assertSame(7, $activity->id_email);
+        self::assertSame('7', $activity->id_email);
         self::assertSame('delivered', $activity->event);
         self::assertSame(['extra' => 'value'], $activity->values);
     }
@@ -92,11 +95,9 @@ class NotificationProcessorTest extends AbstractTest
         $this->setModels($emails, $activities, Mockery::mock(EmailLinks::class));
 
         $this->expectException(RuntimeException::class);
-        (new NotificationProcessor())->process([[
-            'id_email' => '7', 'email' => 'a@example.com', 'event' => 'delivered',
-            'timestamp' => '2024-01-02 03:04:05', 'smtp_id' => null,
-            'category' => null, 'values' => [],
-        ]]);
+        (new NotificationProcessor())->process([
+            new Notification('7', 'a@example.com', 'delivered', '2024-01-02 03:04:05'),
+        ]);
     }
 
     public function testFailedClickQueryIsNotAcknowledged(): void
@@ -116,10 +117,9 @@ class NotificationProcessorTest extends AbstractTest
         $this->setModels($emails, Mockery::mock(EmailActivities::class), $links);
 
         $this->expectException(RuntimeException::class);
-        (new NotificationProcessor())->process([[
-            'id_email' => '7', 'email' => 'a@example.com', 'event' => 'click',
-            'url' => 'https://example.com/',
-        ]]);
+        (new NotificationProcessor())->process([
+            new Notification('7', 'a@example.com', 'click', '2024-01-02 03:04:05', url: 'https://example.com/'),
+        ]);
     }
 
     public function testNestedActivityDetailsAreDisplayedSafely(): void
@@ -130,6 +130,27 @@ class NotificationProcessorTest extends AbstractTest
             '<strong>details</strong> : {&quot;link&quot;:&quot;&lt;script&gt;&quot;}',
             $activity->getExtraInfo()
         );
+    }
+
+    public function testLegacySendGridClickHelperUsesGenericNotification(): void
+    {
+        $link = Mockery::mock(EmailLink::class)->makePartial();
+        $query = Mockery::mock(Insert::class);
+        $link->shouldReceive('incrementQueryFromNotification')->once()
+            ->with(Mockery::on(function ($notification) {
+                return $notification instanceof Notification
+                    && $notification->emailId === '7'
+                    && $notification->event === 'click'
+                    && $notification->category === 'news, updates'
+                    && $notification->url === 'https://example.com/';
+            }))->andReturn($query);
+
+        self::assertSame($query, $link->incrementQueryFromSendGrid([
+            'id_email' => 7,
+            'email' => 'a@example.com',
+            'category' => ['news', 'updates'],
+            'url' => 'https://example.com/',
+        ]));
     }
 
     private function setModels($emails, $activities, $links): void

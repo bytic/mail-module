@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Nip\MailModule\Notifications\Adapters;
 
+use Nip\MailModule\Notifications\Notification;
+
 interface NotificationAdapter
 {
     /**
-     * Return normalized events with id_email, email, event, timestamp, smtp_id,
-     * category, values and, for clicks, url, ip and useragent.
+     * Parse the raw request body into provider-independent notifications.
      *
-     * @return array<array<string, mixed>>
+     * @return list<Notification>
      */
     public function parse(string $body): array;
 }

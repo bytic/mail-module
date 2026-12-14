@@ -24,6 +24,15 @@ and return false for untrusted requests. For SNS, also enforce the expected
 topic ARN and use a verifier that validates SNS signing certificate URLs.
 The trait deliberately does not accept unauthenticated notifications.
 
+Adapters parse the raw request body into a list of
+`Nip\MailModule\Notifications\Notification` DTOs. Each DTO exposes typed
+`emailId`, `email`, `event`, `timestamp`, `smtpId`, `category`, `values`,
+`url`, `ip`, and `userAgent` properties. IDs are strings, timestamps are UTC,
+and optional fields are nullable. Provider-specific metadata stays in `values`;
+the processor and activity/link models consume the same DTO for every provider.
+Custom adapters implement `NotificationAdapter::parse(string $body): array`
+and return `list<Notification>`, not provider-specific arrays.
+
 Configure SendGrid Event Webhook to include the `id_email` custom argument.
 Configure SES event publishing to SNS, with an `id_email` message tag containing
 the email record ID and, optionally, a `category` tag. The sending transport
