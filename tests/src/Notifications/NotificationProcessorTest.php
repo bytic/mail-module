@@ -56,7 +56,7 @@ class NotificationProcessorTest extends AbstractTest
         $query->shouldReceive('setCols')->once();
         $query->shouldReceive('data')->once()->with(Mockery::on(function ($values) {
             return $values['id_email'] === '7'
-                && $values['hash'] === sha1('7a@example.comhttps://example.com/')
+                && $values['hash'] === sha1(serialize(['7', 'a@example.com', 'https://example.com/']))
                 && $values['clicks'] === 1;
         }));
         $query->shouldReceive('onDuplicate')->once()->with(['clicks' => ['`clicks`+1', false]]);
