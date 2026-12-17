@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nip\MailModule\Models\EmailActivities;
 
+use Nip\MailModule\Notifications\Notification;
 use Nip\Records\Traits\AbstractTrait\RecordTrait as AbstractRecordTrait;
 
 /**
@@ -40,6 +41,17 @@ trait EmailActivityTrait
         $this->values = $extraValues;
     }
 
+    public function initFromNotification(Notification $notification): void
+    {
+        $this->id_email = $notification->emailId;
+        $this->smtp_id = $notification->smtpId;
+        $this->category = $notification->category;
+        $this->email = $notification->email;
+        $this->event = $notification->event;
+        $this->timestamp = $notification->timestamp;
+        $this->values = $notification->values;
+    }
+
     /**
      * @return string
      */
@@ -47,24 +59,29 @@ trait EmailActivityTrait
     {
         $return = [];
         foreach ($this->values as $type => $value) {
-            $return[] = '<strong>' . $type . '</strong> : ' . $value;
+            if (is_array($value) || is_object($value)) {
+                $value = json_encode($value, JSON_UNESCAPED_SLASHES);
+            }
+            $return[] = '<strong>' . htmlspecialchars((string) $type, ENT_QUOTES, 'UTF-8')
+                . '</strong> : ' . htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
         }
 
         return implode('<br />', $return);
     }
 
     /**
-     * @return bool
+     * @return bool|\Nip\Database\Result
      */
     public function insert()
     {
         $values = $this->values;
         $this->values = serialize($this->values);
 
-        $return = parent::insert();
-        $this->values = $values;
-
-        return $return;
+        try {
+            return parent::insert();
+        } finally {
+            $this->values = $values;
+        }
     }
 
     /**

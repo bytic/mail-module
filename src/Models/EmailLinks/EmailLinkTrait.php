@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nip\MailModule\Models\EmailLinks;
 
 use Nip\Database\Query\Insert;
+use Nip\MailModule\Notifications\Notification;
+use Nip\MailModule\Utility\EmailLinkHash;
 use Nip\Records\Traits\AbstractTrait\RecordTrait as AbstractRecordTrait;
 
 /**
@@ -17,19 +19,24 @@ trait EmailLinkTrait
     /**
      * @return Insert
      */
-    public function incrementQueryFromSendGrid($notification)
+    public function incrementQueryFromNotification(Notification $notification)
     {
         $cols = ['hash', 'id_email', 'email', 'smtp-id', 'category', 'url', 'ip', 'useragent', 'clicks'];
         /** @var Insert $query */
-        $query = $this->newQuery('insert');
+        $query = $this->getManager()->newQuery('insert');
         $query->setCols($cols);
 
-        $notification['hash'] = sha1($notification['id_email'] . $notification['email'] . $notification['url']);
-        $values = [];
-        foreach ($cols as $col) {
-            $values[$col] = $notification[$col];
-        }
-        $values['clicks'] = 1;
+        $values = [
+            'hash' => EmailLinkHash::generate($notification->emailId, $notification->email, $notification->url),
+            'id_email' => $notification->emailId,
+            'email' => $notification->email,
+            'smtp-id' => $notification->smtpId,
+            'category' => $notification->category,
+            'url' => $notification->url,
+            'ip' => $notification->ip,
+            'useragent' => $notification->userAgent,
+            'clicks' => 1,
+        ];
         $query->data($values);
         $onDuplicate = ['clicks' => ['`clicks`+1', false]];
         $query->onDuplicate($onDuplicate);
