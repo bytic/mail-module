@@ -16,6 +16,7 @@ use Nip\MailModule\Notifications\Notification;
 use Nip\MailModule\Notifications\NotificationProcessor;
 use Nip\MailModule\Tests\AbstractTest;
 use Nip\MailModule\Utility\MailModuleModels;
+use Nip\Records\EventManager\Events\Observe;
 use ReflectionProperty;
 use RuntimeException;
 
@@ -120,6 +121,65 @@ class NotificationProcessorTest extends AbstractTest
         (new NotificationProcessor())->process([
             new Notification('7', 'a@example.com', 'click', '2024-01-02 03:04:05', url: 'https://example.com/'),
         ]);
+    }
+
+    /**
+     * @dataProvider activityQueryResults
+     */
+    public function testActivityInsertValidatesQueryResult(bool $useResult, bool $valid): void
+    {
+        $emails = Mockery::mock(Emails::class);
+        $emails->shouldReceive('findOne')->once()->andReturn((object) ['id' => 7]);
+        $result = false;
+        if ($useResult) {
+            $result = Mockery::mock(Result::class);
+            $result->shouldReceive('isValid')->once()->andReturn($valid);
+        }
+        $query = Mockery::mock(Insert::class);
+        $query->shouldReceive('execute')->once()->andReturn($result);
+        $activity = Mockery::mock(EmailActivity::class)->makePartial();
+        $activity->shouldReceive('syncOriginal')->times($valid ? 1 : 0);
+        $activities = Mockery::mock(EmailActivities::class)->makePartial()->shouldAllowMockingProtectedMethods();
+        $activities->shouldReceive('getNew')->once()->andReturn($activity);
+        $activities->shouldReceive('fireModelEvent')->with(Observe::CREATING, $activity)->once()->andReturn(true);
+        $activities->shouldReceive('fireModelEvent')->with(Observe::CREATED, $activity)->times($valid ? 1 : 0);
+        $activities->shouldReceive('insertQuery')->with($activity, false)->once()
+            ->andReturnUsing(function ($record) use ($query) {
+                self::assertSame(serialize(['extra' => 'value']), $record->values);
+                return $query;
+            });
+        if ($valid) {
+            $activities->shouldReceive('getPrimaryKey')->once()->andReturn('id');
+            $activities->shouldReceive('getDB->lastInsertID')->once()->andReturn(9);
+        } else {
+            $activities->shouldNotReceive('getPrimaryKey', 'getDB');
+            $this->expectException(RuntimeException::class);
+            $this->expectExceptionMessage('Unable to save email activity.');
+        }
+        $activity->shouldReceive('getManager')->andReturn($activities);
+        $this->setModels($emails, $activities, Mockery::mock(EmailLinks::class));
+
+        try {
+            $counts = (new NotificationProcessor())->process([
+                new Notification(
+                    '7', 'a@example.com', 'delivered', '2024-01-02 03:04:05',
+                    values: ['extra' => 'value']
+                ),
+            ]);
+            self::assertSame(['links' => 0, 'activities' => 1], $counts);
+            self::assertSame(9, $activity->id);
+        } finally {
+            self::assertSame(['extra' => 'value'], $activity->values);
+        }
+    }
+
+    public function activityQueryResults(): array
+    {
+        return [
+            'false result' => [false, false],
+            'invalid result' => [true, false],
+            'valid result' => [true, true],
+        ];
     }
 
     public function testNestedActivityDetailsAreDisplayedSafely(): void

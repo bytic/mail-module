@@ -70,17 +70,18 @@ trait EmailActivityTrait
     }
 
     /**
-     * @return bool
+     * @return bool|\Nip\Database\Result
      */
     public function insert()
     {
         $values = $this->values;
         $this->values = serialize($this->values);
 
-        $return = parent::insert();
-        $this->values = $values;
-
-        return $return;
+        try {
+            return parent::insert();
+        } finally {
+            $this->values = $values;
+        }
     }
 
     /**
