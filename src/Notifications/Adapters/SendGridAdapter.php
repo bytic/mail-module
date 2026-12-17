@@ -43,6 +43,10 @@ class SendGridAdapter implements NotificationAdapter
             } elseif ($category !== null && !is_string($category)) {
                 throw new InvalidArgumentException('Invalid SendGrid category.');
             }
+            if ($category !== null) {
+                preg_match('/^.{0,255}/us', $category, $summary);
+                $category = $summary[0];
+            }
             foreach (['smtp-id', 'ip', 'useragent'] as $field) {
                 if (isset($notification[$field]) && !is_string($notification[$field])) {
                     throw new InvalidArgumentException('Invalid SendGrid ' . $field . '.');

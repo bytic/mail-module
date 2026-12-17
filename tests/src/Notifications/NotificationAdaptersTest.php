@@ -53,6 +53,27 @@ class NotificationAdaptersTest extends TestCase
         self::assertSame('7', $events[1]->emailId);
     }
 
+    public function testSendGridCategorySummaryFitsColumnsAndPreservesValues(): void
+    {
+        $categories = [str_repeat('é', 130), str_repeat('a', 130)];
+        $notification = [
+            'id_email' => '7',
+            'email' => 'a@example.com',
+            'event' => 'delivered',
+            'timestamp' => 1700000000,
+            'category' => $categories,
+        ];
+        $event = (new SendGridAdapter())->parse(json_encode([$notification]))[0];
+
+        self::assertSame(str_repeat('é', 130) . ', ' . str_repeat('a', 123), $event->category);
+        self::assertSame($notification, $event->values);
+
+        $notification['category'] = str_repeat('x', 256);
+        $event = (new SendGridAdapter())->parse(json_encode([$notification]))[0];
+        self::assertSame(str_repeat('x', 255), $event->category);
+        self::assertSame($notification, $event->values);
+    }
+
     public function testSesDeliveryExpandsRecipients(): void
     {
         $message = $this->sesMessage('Delivery', [
