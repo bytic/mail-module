@@ -63,7 +63,7 @@ class SesAdapter implements NotificationAdapter
             }
         }
         $recipients = $recipients ?? $mail['destination'] ?? [];
-        if (!is_array($recipients) || !$recipients || ($type === 'click' && count($recipients) !== 1)) {
+        if (!is_array($recipients) || !$recipients || (in_array($type, ['click', 'open'], true) && count($recipients) !== 1)) {
             throw new InvalidArgumentException('SES event has missing or ambiguous recipients.');
         }
         if ($type === 'click' && (empty($details['link']) || !is_string($details['link']))) {
