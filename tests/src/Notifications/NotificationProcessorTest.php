@@ -132,27 +132,6 @@ class NotificationProcessorTest extends AbstractTest
         );
     }
 
-    public function testLegacySendGridClickHelperUsesGenericNotification(): void
-    {
-        $link = Mockery::mock(EmailLink::class)->makePartial();
-        $query = Mockery::mock(Insert::class);
-        $link->shouldReceive('incrementQueryFromNotification')->once()
-            ->with(Mockery::on(function ($notification) {
-                return $notification instanceof Notification
-                    && $notification->emailId === '7'
-                    && $notification->event === 'click'
-                    && $notification->category === 'news, updates'
-                    && $notification->url === 'https://example.com/';
-            }))->andReturn($query);
-
-        self::assertSame($query, $link->incrementQueryFromSendGrid([
-            'id_email' => 7,
-            'email' => 'a@example.com',
-            'category' => ['news', 'updates'],
-            'url' => 'https://example.com/',
-        ]));
-    }
-
     private function setModels($emails, $activities, $links): void
     {
         $this->modelsProperty->setValue(null, [

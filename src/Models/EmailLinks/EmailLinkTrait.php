@@ -19,22 +19,6 @@ trait EmailLinkTrait
     /**
      * @return Insert
      */
-    public function incrementQueryFromSendGrid($notification)
-    {
-        return $this->incrementQueryFromNotification(new Notification(
-            (string) $notification['id_email'],
-            $notification['email'],
-            'click',
-            isset($notification['timestamp']) ? gmdate('Y-m-d H:i:s', (int) $notification['timestamp']) : '',
-            $notification['smtp-id'] ?? null,
-            is_array($notification['category'] ?? null) ? implode(', ', $notification['category']) : ($notification['category'] ?? null),
-            $notification,
-            $notification['url'],
-            $notification['ip'] ?? null,
-            $notification['useragent'] ?? null
-        ));
-    }
-
     public function incrementQueryFromNotification(Notification $notification)
     {
         $cols = ['hash', 'id_email', 'email', 'smtp-id', 'category', 'url', 'ip', 'useragent', 'clicks'];
